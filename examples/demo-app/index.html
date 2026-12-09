@@ -1,0 +1,95 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Tiny Tasks</title>
+<style>
+  :root { --bg:#f6f5f2; --card:#fff; --ink:#1d1d1f; --muted:#6e6e73; --line:#e4e2dc; --accent:#2f6fed; --done:#1f9d55; }
+  :root[data-theme="dark"] { --bg:#141416; --card:#1f1f23; --ink:#f2f2f4; --muted:#a1a1a8; --line:#2e2e34; --accent:#6c9bff; --done:#3ccf7d; }
+  * { box-sizing:border-box; }
+  body { margin:0; font:16px/1.5 -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif; background:var(--bg); color:var(--ink); transition:background .3s,color .3s; }
+  main { max-width:560px; margin:48px auto; padding:0 16px; }
+  header { display:flex; align-items:center; justify-content:space-between; margin-bottom:20px; }
+  h1 { font-size:28px; margin:0; letter-spacing:-.02em; }
+  .sub { color:var(--muted); margin:2px 0 0; font-size:14px; }
+  button { font:inherit; cursor:pointer; border-radius:10px; border:1px solid var(--line); background:var(--card); color:var(--ink); padding:8px 14px; }
+  .card { background:var(--card); border:1px solid var(--line); border-radius:16px; padding:18px; box-shadow:0 1px 2px rgba(0,0,0,.04); }
+  form { display:flex; gap:8px; }
+  input { flex:1; font:inherit; padding:10px 12px; border-radius:10px; border:1px solid var(--line); background:var(--bg); color:var(--ink); }
+  #add { background:var(--accent); color:#fff; border-color:transparent; }
+  ul { list-style:none; padding:0; margin:16px 0 0; }
+  li { display:flex; align-items:center; gap:12px; padding:12px 4px; border-top:1px solid var(--line); }
+  li label { flex:1; cursor:pointer; }
+  li.done label { color:var(--muted); text-decoration:line-through; }
+  input[type=checkbox] { width:20px; height:20px; accent-color:var(--done); flex:none; }
+  .stats { display:flex; justify-content:space-between; margin-top:14px; color:var(--muted); font-size:14px; }
+  .bar { height:8px; background:var(--line); border-radius:99px; overflow:hidden; margin-top:8px; }
+  .bar span { display:block; height:100%; width:0; background:var(--done); transition:width .4s; }
+  .toast { position:fixed; left:50%; bottom:28px; transform:translateX(-50%) translateY(20px); opacity:0; background:var(--ink); color:var(--bg); padding:10px 16px; border-radius:10px; transition:all .3s; font-size:14px; }
+  .toast.show { opacity:1; transform:translateX(-50%) translateY(0); }
+</style>
+</head>
+<body>
+<main>
+  <header>
+    <div>
+      <h1>Tiny Tasks</h1>
+      <p class="sub">A sample app for the visual-proof demo</p>
+    </div>
+    <button id="theme" type="button">Dark mode</button>
+  </header>
+  <section class="card">
+    <form id="form">
+      <input id="new" placeholder="Add a task" autocomplete="off">
+      <button id="add" type="submit">Add</button>
+    </form>
+    <ul id="list"></ul>
+    <div class="stats"><span id="count"></span><span id="pct"></span></div>
+    <div class="bar"><span id="fill"></span></div>
+  </section>
+</main>
+<div class="toast" id="toast"></div>
+<script>
+  const tasks = [
+    { text: "Write the release notes", done: true },
+    { text: "Fix the checkout button on mobile", done: false },
+    { text: "Review the pricing page copy", done: false }
+  ];
+  const $ = (id) => document.getElementById(id);
+  function toast(msg) {
+    const t = $("toast"); t.textContent = msg; t.classList.add("show");
+    clearTimeout(t._h); t._h = setTimeout(() => t.classList.remove("show"), 1600);
+  }
+  function render() {
+    $("list").innerHTML = "";
+    tasks.forEach((t, i) => {
+      const li = document.createElement("li");
+      li.className = t.done ? "done" : "";
+      li.innerHTML = `<input type="checkbox" id="t${i}" ${t.done ? "checked" : ""}><label for="t${i}"></label>`;
+      li.querySelector("label").textContent = t.text;
+      li.querySelector("input").addEventListener("change", (e) => {
+        t.done = e.target.checked; render(); if (t.done) toast("Nice, task done");
+      });
+      $("list").appendChild(li);
+    });
+    const done = tasks.filter((t) => t.done).length;
+    const pct = tasks.length ? Math.round((done / tasks.length) * 100) : 0;
+    $("count").textContent = `${done} of ${tasks.length} done`;
+    $("pct").textContent = `${pct}%`;
+    $("fill").style.width = pct + "%";
+  }
+  $("form").addEventListener("submit", (e) => {
+    e.preventDefault();
+    const v = $("new").value.trim(); if (!v) return;
+    tasks.push({ text: v, done: false }); $("new").value = ""; render(); toast("Task added");
+  });
+  $("theme").addEventListener("click", () => {
+    const dark = document.documentElement.dataset.theme === "dark";
+    document.documentElement.dataset.theme = dark ? "light" : "dark";
+    $("theme").textContent = dark ? "Dark mode" : "Light mode";
+  });
+  render();
+</script>
+</body>
+</html>

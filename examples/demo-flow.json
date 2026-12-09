@@ -1,0 +1,31 @@
+{
+  "name": "Tiny Tasks walkthrough",
+  "url": "demo-app/index.html",
+  "viewport": { "width": 960, "height": 600 },
+  "scenes": [
+    {
+      "say": "This is Tiny Tasks, a sample app. Three tasks, one already done, and the bar shows thirty three percent.",
+      "steps": [{ "wait": 600 }]
+    },
+    {
+      "say": "First I add a new task. It lands at the bottom of the list and the counter goes to one of four.",
+      "steps": [
+        { "type": ["#new", "Ship the visual proof demo"] },
+        { "click": "#add" }
+      ]
+    },
+    {
+      "say": "Then I tick off two tasks. The bar jumps to seventy five percent, which proves the state updates live.",
+      "steps": [
+        { "click": "label[for=t1]" },
+        { "wait": 500 },
+        { "click": "label[for=t2]" }
+      ]
+    },
+    {
+      "say": "Last, dark mode. Every color switches and nothing breaks. That is the whole flow, working end to end.",
+      "steps": [{ "click": "#theme" }],
+      "hold": 1200
+    }
+  ]
+}
