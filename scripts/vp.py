@@ -4,7 +4,7 @@
   python3 scripts/vp.py shot   <url-or-file> [--mobile] [--full] [--selector CSS] [--dark]
   python3 scripts/vp.py record <flow.json>   [--voice auto|say|espeak|openai|elevenlabs|fish|none]
 
-Needs: Python 3.9+, `pip install playwright` + `python3 -m playwright install chromium`, and ffmpeg.
+Needs: Python 3.9+, the playwright package + its Chromium, and ffmpeg. See README.
 """
 from __future__ import annotations
 
@@ -59,7 +59,8 @@ def out_path(explicit: str | None, slug: str, ext: str) -> Path:
     if explicit:
         p = Path(explicit)
     else:
-        p = Path("proof") / f"{slug}-{datetime.now():%H%M%S}.{ext}"
+        root = Path(os.getenv("VP_OUT_DIR") or Path(tempfile.gettempdir()) / "visual-proof")
+        p = root / f"{slug}-{datetime.now():%H%M%S}.{ext}"
     p.parent.mkdir(parents=True, exist_ok=True)
     return p.resolve()
 
@@ -78,11 +79,20 @@ def duration(path: Path) -> float:
     return float(r.stdout.strip() or 0)
 
 
+def open_page(page, url: str) -> None:
+    """Load a page. Busy sites (analytics, polling) never go network-idle, so fall back to 'load'."""
+    try:
+        page.goto(url, wait_until="networkidle", timeout=15000)
+    except Exception:
+        page.goto(url, wait_until="load", timeout=45000)
+
+
 def load_playwright():
     try:
         from playwright.sync_api import sync_playwright  # noqa
     except ImportError:
-        die("Playwright missing. Run: pip install playwright && python3 -m playwright install chromium")
+        die("Playwright missing. Run: python3 -m pip install playwright && python3 -m playwright install chromium "
+            "(inside a venv if pip refuses, see README)")
     return sync_playwright
 
 
@@ -108,11 +118,11 @@ def cmd_shot(a: argparse.Namespace) -> None:
             color_scheme="dark" if a.dark else "light",
         )
         page = ctx.new_page()
-        page.goto(url, wait_until="networkidle", timeout=45000)
+        open_page(page, url)
         if a.hide:
             css = ",".join(s.strip() for s in a.hide.split(",") if s.strip())
             page.add_style_tag(content=f"{css}{{display:none !important}}")
-        page.mouse.click(1, 1)  # clear stray focus rings
+        page.evaluate("() => document.activeElement && document.activeElement.blur()")  # no focus rings
         page.wait_for_timeout(a.wait)
         if a.selector:
             page.locator(a.selector).first.screenshot(path=str(dest))
@@ -133,11 +143,12 @@ def tts_raw(provider: str, text: str, dest_stem: Path) -> Path:
         cmd = ["say", "-o", str(out)]
         if os.getenv("VP_SAY_VOICE"):
             cmd += ["-v", os.environ["VP_SAY_VOICE"]]
-        run(cmd + [text])
+        subprocess.run(cmd + [text], check=True, capture_output=True)
         return out
     if provider == "espeak":
         out = dest_stem.with_suffix(".wav")
-        run([shutil.which("espeak-ng") or "espeak", "-s", "165", "-w", str(out), text])
+        subprocess.run([shutil.which("espeak-ng") or "espeak", "-s", "165", "-w", str(out), text],
+                       check=True, capture_output=True)
         return out
 
     out = dest_stem.with_suffix(".mp3")
@@ -177,15 +188,14 @@ def tts_raw(provider: str, text: str, dest_stem: Path) -> Path:
     return out
 
 
-def pick_provider(choice: str) -> str:
-    if choice != "auto":
-        return choice
-    if os.getenv("OPENAI_API_KEY"):
-        return "openai"
-    if os.getenv("ELEVENLABS_API_KEY") and os.getenv("ELEVENLABS_VOICE_ID"):
-        return "elevenlabs"
-    if os.getenv("FISH_AUDIO_API_KEY") and os.getenv("FISH_AUDIO_VOICE_ID"):
-        return "fish"
+PAID = {
+    "openai": ["OPENAI_API_KEY"],
+    "elevenlabs": ["ELEVENLABS_API_KEY", "ELEVENLABS_VOICE_ID"],
+    "fish": ["FISH_AUDIO_API_KEY", "FISH_AUDIO_VOICE_ID"],
+}
+
+
+def free_provider() -> str:
     if shutil.which("say"):
         return "say"
     if shutil.which("espeak-ng") or shutil.which("espeak"):
@@ -193,8 +203,35 @@ def pick_provider(choice: str) -> str:
     return "none"
 
 
-def narrate(provider: str, text: str, work: Path, i: int, tempo: float) -> Path:
-    raw = tts_raw(provider, text, work / f"vo-raw-{i}")
+def pick_provider(choice: str) -> str:
+    """Paid voices run only when asked for by name (--voice or VP_VOICE). 'auto' stays free."""
+    if choice == "auto":
+        choice = os.getenv("VP_VOICE", "auto")
+    if choice == "auto":
+        return free_provider()
+    missing = [k for k in PAID.get(choice, []) if not os.getenv(k)]
+    if missing:
+        print(f"visual-proof: --voice {choice} needs {', '.join(missing)}. Using the free voice.", file=sys.stderr)
+        return free_provider()
+    return choice
+
+
+USED: set[str] = set()
+
+
+def narrate(provider: str, text: str, work: Path, i: int, tempo: float) -> Path | None:
+    raw = None
+    for prov in dict.fromkeys([provider, free_provider()]):
+        if prov == "none":
+            break
+        try:
+            raw = tts_raw(prov, text, work / f"vo-raw-{i}")
+            USED.add(prov)
+            break
+        except Exception as e:  # network, quota, bad key: fall back instead of crashing the recording
+            print(f"visual-proof: {prov} voice failed ({str(e)[:120]}). Trying the next voice.", file=sys.stderr)
+    if raw is None:
+        return None
     clean = work / f"vo-{i}.wav"
     # Trim dead air at the start, long gaps inside, then speed up without changing pitch.
     af = (
@@ -245,7 +282,7 @@ def pulse(page) -> None:
 def do_step(page, step: dict, base: Path) -> None:
     (kind, val), = step.items()
     if kind == "goto":
-        page.goto(to_url(val, base), wait_until="networkidle")
+        open_page(page, to_url(val, base))
     elif kind == "click":
         move_cursor(page, val)
         pulse(page)
@@ -293,13 +330,20 @@ def cmd_record(a: argparse.Namespace) -> None:
                                   color_scheme=flow.get("color_scheme", "light"))
         ctx.add_init_script(CURSOR_JS)
         page = ctx.new_page()
+        page.set_default_timeout(10000)
         t0 = time.monotonic()
-        page.goto(to_url(flow["url"], base), wait_until="networkidle")
+        open_page(page, to_url(flow["url"], base))
         page.wait_for_timeout(500)
         for s in scenes:
             start = time.monotonic() - t0
             for step in s.get("steps", []):
-                do_step(page, step, base)
+                try:
+                    do_step(page, step, base)
+                except Exception as e:
+                    browser.close()
+                    first = str(e).strip().splitlines()[0][:200] if str(e).strip() else type(e).__name__
+                    die(f"scene {len(marks) + 1}, step {json.dumps(step)} failed: {first}\n"
+                        "Check the selector exists and is visible (tip: add ':visible', e.g. 'input[name=q]:visible').")
             page.wait_for_timeout(int(s.get("hold", 700)))
             marks.append((start, time.monotonic() - t0))
         video = Path(page.video.path())
@@ -354,8 +398,8 @@ def cmd_record(a: argparse.Namespace) -> None:
         shutil.rmtree(work, ignore_errors=True)
     print(dest)
     print(f"![{flow.get('name', 'Screen recording')}]({dest})")
-    print(f"voice: {provider if narrated else 'none (silent)'} | length: {duration(dest):.1f}s")
-    if not narrated:
+    print(f"voice: {', '.join(sorted(USED)) or 'none (silent)'} | length: {duration(dest):.1f}s")
+    if not USED:
         print("No narration. Explain the flow in 2 or 3 bullets next to the video.")
 
 

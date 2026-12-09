@@ -8,7 +8,7 @@ Works with Claude Code, Codex, and any agent that can read a `SKILL.md` and run 
 
 [![Narrated demo: click to watch the mp4 with sound](docs/media/demo-narrated.gif)](https://github.com/AstralFibonacci/visual-proof/releases/download/v1.0.0/demo-narrated.mp4)
 
-*The GIF above has no sound. [Watch the narrated mp4](https://github.com/AstralFibonacci/visual-proof/releases/download/v1.0.0/demo-narrated.mp4) (21 seconds). It was made by one command: `python3 scripts/vp.py record examples/demo-flow.json`.*
+*The GIF above has no sound. [Watch the narrated mp4](https://github.com/AstralFibonacci/visual-proof/releases/download/v1.0.0/demo-narrated.mp4) (21 seconds). Made with one command: `scripts/vp record examples/demo-flow.json --voice fish --gif`. Without `--voice fish` you get the same video with your computer's free voice.*
 
 ## What it does
 
@@ -57,32 +57,34 @@ git clone https://github.com/AstralFibonacci/visual-proof ~/.claude/skills/visua
 git clone https://github.com/AstralFibonacci/visual-proof ~/.codex/skills/visual-proof    # Codex
 # Other agents: clone anywhere and point your AGENTS.md / rules file at SKILL.md
 
-# 2. Install the two dependencies
-pip install playwright && python3 -m playwright install chromium
-brew install ffmpeg          # macOS
+# 2. One-time setup: makes a private Python env inside the skill folder with Playwright + Chromium
+~/.claude/skills/visual-proof/scripts/setup.sh
+
+# 3. ffmpeg, for recordings
+brew install ffmpeg                    # macOS
 # sudo apt install ffmpeg espeak-ng   # Linux (espeak-ng is the free voice)
 ```
 
-Python 3.9 or newer. No API keys needed.
+Needs Python 3.9 or newer (tested on 3.9 and 3.13). No API keys. You can skip step 2: `scripts/vp` runs it for you the first time.
 
 ## Try it
 
 ```bash
 cd ~/.claude/skills/visual-proof   # or wherever you cloned it
 
-python3 scripts/vp.py shot examples/demo-app/index.html
-python3 scripts/vp.py shot examples/demo-app/index.html --mobile
-python3 scripts/vp.py record examples/demo-flow.json --gif
+scripts/vp shot examples/demo-app/index.html
+scripts/vp shot examples/demo-app/index.html --mobile
+scripts/vp record examples/demo-flow.json --gif
 ```
 
-Each command prints the file path plus a markdown line your agent can drop into the chat.
+Each command prints the file path plus a markdown line your agent can drop into the chat. Files land in your temp folder (`<tmp>/visual-proof/`), so they never end up in your git repo. Set `VP_OUT_DIR` or `--out` to change that.
 
 ## Commands
 
 ### `shot`
 
 ```bash
-python3 scripts/vp.py shot <url or .html file> [options]
+scripts/vp shot <url or .html file> [options]
 ```
 
 | Option | What it does |
@@ -93,17 +95,17 @@ python3 scripts/vp.py shot <url or .html file> [options]
 | `--hide ".cookie,#chat"` | hide popups and widgets before the shot |
 | `--dark` | ask the page for dark mode |
 | `--width`, `--height` | custom viewport |
-| `--out path.png` | where to save (default `./proof/<name>-<time>.png`) |
+| `--out path.png` | where to save (default `<tmp>/visual-proof/<name>-<time>.png`) |
 
 ### `record`
 
 ```bash
-python3 scripts/vp.py record <flow.json> [options]
+scripts/vp record <flow.json> [options]
 ```
 
 | Option | What it does |
 |---|---|
-| `--voice auto` | `auto`, `openai`, `elevenlabs`, `fish`, `say`, `espeak`, or `none` |
+| `--voice auto` | `auto` (free system voice), `openai`, `elevenlabs`, `fish`, `say`, `espeak`, or `none` |
 | `--silent` | no narration, for quick receipts |
 | `--speed 2` | most the video can be sped up (default 2x) |
 | `--tempo 1.25` | voice speed-up, pitch kept (default 1.25x) |
@@ -131,11 +133,11 @@ python3 scripts/vp.py record <flow.json> [options]
 }
 ```
 
-Steps you can use: `goto`, `click`, `type` [selector, text], `press` [selector, key], `hover`, `scroll` (pixels), `wait` (ms). Each scene can set `hold` in ms (default 700). A full example lives in [`examples/demo-flow.json`](examples/demo-flow.json).
+Steps you can use: `goto`, `click`, `type` [selector, text], `press` [selector, key], `hover`, `scroll` (pixels), `wait` (ms). Each scene can set `hold` in ms (default 700). If a step fails, the tool says which scene and selector. Add `:visible` when a page has hidden copies of an element. A full example lives in [`examples/demo-flow.json`](examples/demo-flow.json).
 
 ## Voices
 
-The free voices work out of the box. Paid ones sound more human and turn on when their keys are set.
+The free voices work out of the box. Paid ones sound more human, but they only run when you name them (`--voice openai`, or `VP_VOICE=openai`), so a stray API key in your shell never costs you money. If a paid voice fails, the tool falls back to the free one instead of crashing.
 
 | Voice | Set these env vars | Cost |
 |---|---|---|
@@ -145,13 +147,15 @@ The free voices work out of the box. Paid ones sound more human and turn on when
 | macOS `say` | none, optional `VP_SAY_VOICE` | free |
 | espeak-ng (Linux) | none | free |
 
-The demo video above used a public Fish Audio library voice. Without keys you get the system voice instead. Always pin one voice ID: some providers choose a new random voice on every request otherwise, so each scene would sound like a different person.
+The demo video above used a public Fish Audio library voice. Tested: Fish, macOS `say`, silent, and the fallback from a bad key. OpenAI, ElevenLabs, and espeak-ng follow their documented APIs but were not run for this release. Always pin one voice ID: some providers choose a new random voice on every request otherwise, so each scene would sound like a different person.
 
 ## Files
 
 ```
 SKILL.md                 rules your agent reads: when to screenshot, when to record, when to narrate
+scripts/vp               launcher: uses the skill's own Python env, sets it up on first run
 scripts/vp.py            the tool (screenshots + narrated recordings)
+scripts/setup.sh         one-time setup
 examples/demo-app/       a tiny sample app to try it on
 examples/demo-flow.json  the flow that made the demo video
 docs/media/              the images and video in this README

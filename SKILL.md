@@ -7,7 +7,7 @@ description: Show, don't tell. Attach a fast screenshot or an opt-in narrated sc
 
 Give the user fast visual certainty: "how does it look?" and "did it actually work?", without slowing down quick answers.
 
-All commands below use `scripts/vp.py` inside this skill's folder. Call it as `python3 <skill-dir>/scripts/vp.py`.
+All commands below run `<skill-dir>/scripts/vp`, a launcher inside this skill's folder. The first run sets up its own Python env with Playwright and Chromium (about a minute). Recordings also need `ffmpeg` on PATH.
 
 ## Core rules
 
@@ -35,10 +35,10 @@ All commands below use `scripts/vp.py` inside this skill's folder. Call it as `p
 
 ### Screenshot
 ```bash
-python3 scripts/vp.py shot https://example.com                 # desktop 1280x800, retina
-python3 scripts/vp.py shot ./index.html --mobile               # phone viewport
-python3 scripts/vp.py shot http://localhost:3000 --selector "#pricing"   # crop to one element
-python3 scripts/vp.py shot http://localhost:3000 --full --hide ".cookie-banner,#chat-widget"
+scripts/vp shot https://example.com                 # desktop 1280x800, retina
+scripts/vp shot ./index.html --mobile               # phone viewport
+scripts/vp shot http://localhost:3000 --selector "#pricing"   # crop to one element
+scripts/vp shot http://localhost:3000 --full --hide ".cookie-banner,#chat-widget"
 ```
 Prints the PNG path and a ready markdown line: `![Screenshot](/abs/path.png)`.
 
@@ -59,9 +59,9 @@ Write a small flow file, one scene per thing you want to say:
 Steps: `goto`, `click`, `type` [selector, text], `press` [selector, key], `hover`, `scroll` (pixels), `wait` (ms). A scene can set `hold` (ms, default 700).
 
 ```bash
-python3 scripts/vp.py record flow.json            # narrated if any voice is available
-python3 scripts/vp.py record flow.json --silent   # receipt-style, no voice
-python3 scripts/vp.py record flow.json --gif      # also write a GIF preview
+scripts/vp record flow.json            # narrated if any voice is available
+scripts/vp record flow.json --silent   # receipt-style, no voice
+scripts/vp record flow.json --gif      # also write a GIF preview
 ```
 
 What the recorder does:
@@ -71,7 +71,7 @@ What the recorder does:
 - Exports an mp4 (H.264, yuv420p, AAC, faststart) that plays in QuickTime, browsers, and chat apps.
 
 ### Voices
-`--voice auto` picks the first that works:
+`--voice auto` (the default) uses the free system voice. Paid voices run only when named with `--voice <name>` or `VP_VOICE=<name>`, so never pick one unless the user asked for it. A failed paid voice falls back to the free one.
 
 | Provider | Needs | Cost |
 |---|---|---|
@@ -98,4 +98,4 @@ Judge by the job. Don't wait to be asked.
 - If your chat client renders local files, embed with markdown: `![What this proves](/abs/path.png)`. Otherwise give the path.
 - Capture the real UI only. Never paste text strips, console dumps, or "proof it ran" captions onto images.
 - Close cookie banners and popups (`--hide`), clear focus rings, and crop to the proof area (`--selector`) instead of sending a blurry full page.
-- Files go to `./proof/<slug>-<HHMMSS>.<ext>` with a fresh timestamp, so you never send a stale capture. Delete draft videos once the user has seen them unless they want to keep them.
+- Files go to `<tmp>/visual-proof/<slug>-<HHMMSS>.<ext>` (or `VP_OUT_DIR`) with a fresh timestamp, so you never send a stale capture and never commit one by accident. Delete draft videos once the user has seen them unless they want to keep them.
